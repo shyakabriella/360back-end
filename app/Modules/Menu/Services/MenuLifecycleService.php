@@ -5,6 +5,7 @@ namespace App\Modules\Menu\Services;
 use App\Models\Hotel;
 use App\Models\Menu;
 use App\Models\Outlet;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -50,11 +51,11 @@ class MenuLifecycleService
     public function publish(
         Hotel $hotel,
         Outlet $outlet,
-        Menu $menu
+        Menu $menu,
+        ?User $actor = null
     ): Menu {
         return DB::transaction(function () use (
-            $hotel, $outlet, $menu
-        ) {
+            $hotel, $outlet, $menu, $actor) {
             $menu = $this->menus->lockMenu(
                 $hotel, $outlet, $menu
             );
@@ -69,7 +70,7 @@ class MenuLifecycleService
 
             $items = $menu->items()
                 ->where('status', 'active')
-                ->with(['category', 'preparationStation'])
+                ->with(['category', 'preparationStation.department'])
                 ->get();
 
             $valid = $items->filter(function ($item) use (
@@ -87,7 +88,7 @@ class MenuLifecycleService
                     && (int) $station->outlet_id === (int) $outlet->id
                     && (
                         ! $station->department_id ||
-                        $station->department()->active()->exists()
+                        $station->department?->isActive()
                     );
             });
 
@@ -101,10 +102,14 @@ class MenuLifecycleService
                 return $menu;
             }
 
-            $menu->forceFill([
+            if (! $menu->forceFill([
                 'status' => 'published',
                 'published_at' => now(),
-            ])->save();
+            ])->save()) {
+                throw new \RuntimeException('Publication change was cancelled.');
+            }
+
+            MenuLifecycleAudit::record('published', $menu, $menu, $actor);
 
             return $menu->fresh();
         });
@@ -113,19 +118,27 @@ class MenuLifecycleService
     public function unpublish(
         Hotel $hotel,
         Outlet $outlet,
-        Menu $menu
+        Menu $menu,
+        ?User $actor = null
     ): Menu {
         return DB::transaction(function () use (
-            $hotel, $outlet, $menu
-        ) {
+            $hotel, $outlet, $menu, $actor) {
             $menu = $this->menus->lockMenu(
                 $hotel, $outlet, $menu
             );
 
-            $menu->forceFill([
+            if ($menu->status === 'inactive' && $menu->published_at === null) {
+                return $menu;
+            }
+
+            if (! $menu->forceFill([
                 'status' => 'inactive',
                 'published_at' => null,
-            ])->save();
+            ])->save()) {
+                throw new \RuntimeException('Publication change was cancelled.');
+            }
+
+            MenuLifecycleAudit::record('unpublished', $menu, $menu, $actor);
 
             return $menu->fresh();
         });

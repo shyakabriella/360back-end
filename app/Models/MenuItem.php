@@ -19,6 +19,7 @@ class MenuItem extends Model
     protected function casts(): array
     {
         return [
+            'translations' => 'array',
             'price' => 'decimal:2',
             'is_featured' => 'boolean',
             'is_vegetarian' => 'boolean',
@@ -111,6 +112,11 @@ class MenuItem extends Model
             'menu_item_modifier_groups'
         )->withPivot('menu_id', 'sort_order')
             ->withTimestamps();
+    }
+
+    public function images(): HasMany
+    {
+        return $this->hasMany(MenuItemImage::class);
     }
 
     public function priceHistories(): HasMany

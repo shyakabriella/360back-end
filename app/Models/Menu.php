@@ -18,6 +18,7 @@ class Menu extends Model
     protected function casts(): array
     {
         return [
+            'translations' => 'array',
             'published_at' => 'datetime',
             'sort_order' => 'integer',
         ];

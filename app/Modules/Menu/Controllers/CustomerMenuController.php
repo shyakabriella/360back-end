@@ -43,18 +43,18 @@ class CustomerMenuController extends Controller
 
     public function image(
         Request $request,
-        string $image
+        string $image,
+        CustomerMenuService $service
     ) {
         $session = $request->attributes->get(
             'customer_session'
         );
 
-        abort_unless($session, 401);
+        $participant = $request->attributes->get('customer_participant');
 
-        abort_unless(
-            $session->outlet?->isActive(),
-            403
-        );
+        abort_unless($session && $participant, 401);
+
+        $service->authorizeBrowsing($session, $participant);
 
         $record = MenuItemImage::query()
             ->where('public_id', $image)

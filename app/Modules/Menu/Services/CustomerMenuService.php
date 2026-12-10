@@ -19,14 +19,14 @@ class CustomerMenuService
         private ParticipantAccessRules $participants,
         private HotelSettingsService $settings,
         private OutletScheduleService $schedule,
-        private HotelQrAccessVerifier $hotels
+        private HotelQrAccessVerifier $hotels,
+        private MenuModifierRules $modifierRules
     ) {}
 
-    public function get(
+    public function authorizeBrowsing(
         CustomerSession $session,
-        CustomerSessionParticipant $participant,
-        string $language = 'en'
-    ): array {
+        CustomerSessionParticipant $participant
+    ): void {
         abort_unless(
             $this->participants->canAccess(
                 $participant, $session
@@ -49,6 +49,19 @@ class CustomerMenuService
             (int) $table->outlet_id === (int) $outlet->id,
             403
         );
+
+    }
+
+    public function get(
+        CustomerSession $session,
+        CustomerSessionParticipant $participant,
+        string $language = 'en'
+    ): array {
+        $this->authorizeBrowsing($session, $participant);
+
+        $hotel = $session->hotel;
+        $outlet = $session->outlet;
+        $table = $session->outletTable;
 
         $language = $this->translations->language($language);
 
@@ -185,15 +198,9 @@ class CustomerMenuService
                                             ->filter(fn ($group) => (int) $group->menu_id === (int) $menu->id
                                             );
 
-                                        foreach ($groups as $group) {
-                                            $availableChoices = $group->modifiers
-                                                ->filter(fn ($modifier) => $modifier->isAvailable()
-                                                )->count();
-
-                                            if ($availableChoices < $group->minimum_selections) {
-                                                $canOrder = false;
-                                            }
-                                        }
+                                        $canOrder = $canOrder && $groups->every(
+                                            fn ($group) => $this->modifierRules->hasAvailableChoices($group)
+                                        );
 
                                         return [
                                             'public_id' => $item->public_id,

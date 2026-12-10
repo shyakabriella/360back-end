@@ -17,6 +17,7 @@ class MenuCategory extends Model
     protected function casts(): array
     {
         return [
+            'translations' => 'array',
             'sort_order' => 'integer',
         ];
     }

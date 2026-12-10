@@ -18,6 +18,7 @@ class MenuModifierGroup extends Model
     protected function casts(): array
     {
         return [
+            'translations' => 'array',
             'minimum_selections' => 'integer',
             'maximum_selections' => 'integer',
             'sort_order' => 'integer',

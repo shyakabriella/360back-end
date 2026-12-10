@@ -134,6 +134,51 @@ class MenuOptionController extends Controller
         ], 201);
     }
 
+    public function updateGroup(
+        Request $request,
+        Hotel $hotel,
+        Outlet $outlet,
+        Menu $menu,
+        MenuModifierGroup $group,
+        MenuModifierService $service
+    ) {
+        $this->authorizeModifier($hotel, $outlet, $menu);
+
+        return response()->json([
+            'data' => $service->updateGroup($hotel, $outlet, $menu, $group, $request->all()),
+        ]);
+    }
+
+    public function archiveVariant(
+        Request $request,
+        Hotel $hotel,
+        Outlet $outlet,
+        Menu $menu,
+        MenuItem $item,
+        MenuItemVariant $variant,
+        MenuOptionUpdateService $service
+    ) {
+        $this->authorizeVariant($hotel, $outlet, $menu, $item);
+        $service->archiveVariant($hotel, $outlet, $menu, $item, $variant, $request->user());
+
+        return response()->noContent();
+    }
+
+    public function archiveModifier(
+        Request $request,
+        Hotel $hotel,
+        Outlet $outlet,
+        Menu $menu,
+        MenuModifierGroup $group,
+        MenuModifier $modifier,
+        MenuOptionUpdateService $service
+    ) {
+        $this->authorizeModifier($hotel, $outlet, $menu);
+        $service->archiveModifier($hotel, $outlet, $menu, $group, $modifier, $request->user());
+
+        return response()->noContent();
+    }
+
     public function storeModifier(
         Request $request,
         Hotel $hotel,

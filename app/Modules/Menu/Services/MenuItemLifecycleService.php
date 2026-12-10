@@ -9,6 +9,7 @@ use App\Models\Outlet;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class MenuItemLifecycleService
 {
@@ -70,6 +71,8 @@ class MenuItemLifecycleService
             'sort_order' => [
                 'sometimes', 'integer', 'min:0', 'max:100000',
             ],
+            'category_public_id' => ['sometimes', 'required', 'ulid'],
+            'station_public_id' => ['sometimes', 'required', 'ulid'],
             'price' => ['prohibited'],
             'availability_status' => ['prohibited'],
         ])->validate();
@@ -82,6 +85,31 @@ class MenuItemLifecycleService
             $item = $this->lockItem(
                 $hotel, $outlet, $menu, $item
             );
+
+            if (isset($data['category_public_id'])) {
+                $item->category()->associate($menu->categories()
+                    ->where('status', 'active')
+                    ->where('public_id', $data['category_public_id'])
+                    ->firstOrFail());
+            }
+
+            if (isset($data['station_public_id'])) {
+                $station = $outlet->preparationStations()
+                    ->where('hotel_id', $hotel->id)
+                    ->where('status', 'active')
+                    ->where('public_id', $data['station_public_id'])
+                    ->firstOrFail();
+
+                if ($station->department_id && ! $station->department()->active()->exists()) {
+                    throw ValidationException::withMessages([
+                        'station_public_id' => 'Preparation department is inactive.',
+                    ]);
+                }
+
+                $item->preparationStation()->associate($station);
+            }
+
+            unset($data['category_public_id'], $data['station_public_id']);
 
             $vegan = $data['is_vegan'] ?? $item->is_vegan;
 

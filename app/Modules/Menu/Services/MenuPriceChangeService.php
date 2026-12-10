@@ -26,16 +26,12 @@ class MenuPriceChangeService
         Menu $menu,
         MenuItem $item,
         User $actor,
-        string|int $price,
+        mixed $price,
         string $reason
     ): MenuItem {
         $price = $this->prices->normalize($price);
 
-        if (blank($reason) || mb_strlen($reason) > 1000) {
-            throw ValidationException::withMessages([
-                'reason' => 'A valid price change reason is required.',
-            ]);
-        }
+        $this->prices->validateChange($actor, $reason);
 
         return DB::transaction(function () use (
             $hotel, $outlet, $menu, $item,
@@ -74,11 +70,15 @@ class MenuPriceChangeService
                 'new_price' => $price,
                 'currency' => $currency,
                 'reason' => $reason,
-            ])->save();
+            ]);
 
-            $item->forceFill([
-                'price' => $price,
-            ])->save();
+            if (! $history->save()) {
+                throw new \RuntimeException('Price history creation was cancelled.');
+            }
+
+            if (! $item->forceFill(['price' => $price])->save()) {
+                throw new \RuntimeException('Price update was cancelled.');
+            }
 
             return $item->fresh();
         });

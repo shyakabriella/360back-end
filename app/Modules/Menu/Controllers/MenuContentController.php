@@ -8,20 +8,22 @@ use App\Models\Menu;
 use App\Models\MenuItem;
 use App\Models\MenuItemImage;
 use App\Models\Outlet;
+use App\Modules\Menu\Policies\MenuScopeAuthorization;
 use App\Modules\Menu\Services\MenuImageService;
 use App\Modules\Menu\Services\MenuTranslationService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 
 class MenuContentController extends Controller
 {
+    public function __construct(private MenuScopeAuthorization $scope) {}
+
     public function images(
         Hotel $hotel,
         Outlet $outlet,
         Menu $menu,
         MenuItem $item
     ) {
-        $this->authorizeScope(
+        $this->scope->authorize(
             'menus.images.manage',
             $hotel, $outlet, $menu, $item
         );
@@ -42,7 +44,7 @@ class MenuContentController extends Controller
         MenuItem $item,
         MenuImageService $service
     ) {
-        $this->authorizeScope(
+        $this->scope->authorize(
             'menus.images.manage',
             $hotel, $outlet, $menu, $item
         );
@@ -72,7 +74,7 @@ class MenuContentController extends Controller
         MenuItemImage $image,
         MenuImageService $service
     ) {
-        $this->authorizeScope(
+        $this->scope->authorize(
             'menus.images.manage',
             $hotel, $outlet, $menu, $item
         );
@@ -97,7 +99,7 @@ class MenuContentController extends Controller
         MenuItemImage $image,
         MenuImageService $service
     ) {
-        $this->authorizeScope(
+        $this->scope->authorize(
             'menus.images.manage',
             $hotel, $outlet, $menu, $item
         );
@@ -123,7 +125,7 @@ class MenuContentController extends Controller
         string $record,
         MenuTranslationService $service
     ) {
-        $this->authorizeScope(
+        $this->scope->authorize(
             'menus.translations.manage',
             $hotel, $outlet, $menu
         );
@@ -143,34 +145,5 @@ class MenuContentController extends Controller
                 'translations' => $result->translations,
             ],
         ]);
-    }
-
-    private function authorizeScope(
-        string $permission,
-        Hotel $hotel,
-        Outlet $outlet,
-        Menu $menu,
-        ?MenuItem $item = null
-    ): void {
-        abort_unless(
-            (int) $outlet->hotel_id === (int) $hotel->id &&
-            (int) $menu->hotel_id === (int) $hotel->id &&
-            (int) $menu->outlet_id === (int) $outlet->id,
-            404
-        );
-
-        if ($item) {
-            abort_unless(
-                (int) $item->hotel_id === (int) $hotel->id &&
-                (int) $item->outlet_id === (int) $outlet->id &&
-                (int) $item->menu_id === (int) $menu->id,
-                404
-            );
-        }
-
-        Gate::authorize(
-            $permission,
-            [$hotel, $outlet]
-        );
     }
 }

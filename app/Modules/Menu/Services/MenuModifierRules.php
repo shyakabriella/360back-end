@@ -56,6 +56,14 @@ class MenuModifierRules
             && $count <= $group->maximum_selections;
     }
 
+    public function hasAvailableChoices(MenuModifierGroup $group): bool
+    {
+        return $group->isActive()
+            && $this->validLimits($group->selection_type, $group->minimum_selections, $group->maximum_selections)
+            && $group->modifiers->filter(fn (MenuModifier $modifier): bool => $modifier->isAvailable())->count()
+                >= $group->minimum_selections;
+    }
+
     public function validateSelections(
         MenuModifierGroup $group,
         Collection $modifiers

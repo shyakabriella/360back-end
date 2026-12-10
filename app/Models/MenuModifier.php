@@ -16,6 +16,7 @@ class MenuModifier extends Model
     protected function casts(): array
     {
         return [
+            'translations' => 'array',
             'additional_price' => 'decimal:2',
             'is_available' => 'boolean',
             'sort_order' => 'integer',

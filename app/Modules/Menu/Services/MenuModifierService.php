@@ -83,6 +83,40 @@ class MenuModifierService
         });
     }
 
+    public function updateGroup(
+        Hotel $hotel,
+        Outlet $outlet,
+        Menu $menu,
+        MenuModifierGroup $group,
+        array $data
+    ): MenuModifierGroup {
+        $data = Validator::make($data, [
+            'name' => ['sometimes', 'required', 'string', 'max:100'],
+            'selection_type' => ['sometimes', 'required', 'in:single,multiple'],
+            'minimum_selections' => ['sometimes', 'required', 'integer', 'min:0', 'max:30'],
+            'maximum_selections' => ['sometimes', 'required', 'integer', 'min:1', 'max:30'],
+            'sort_order' => ['sometimes', 'required', 'integer', 'min:0', 'max:100000'],
+            'status' => ['sometimes', 'required', 'in:active,inactive'],
+        ])->validate();
+
+        return DB::transaction(function () use ($hotel, $outlet, $menu, $group, $data) {
+            $menu = $this->menus->lockMenu($hotel, $outlet, $menu);
+            $group = $menu->modifierGroups()->lockForUpdate()->findOrFail($group->id);
+
+            $group->forceFill($data);
+
+            $this->rules->ensureLimits(
+                $group->selection_type,
+                $group->minimum_selections,
+                $group->maximum_selections
+            );
+
+            $group->save();
+
+            return $group->refresh();
+        });
+    }
+
     public function createModifier(
         Hotel $hotel,
         Outlet $outlet,
@@ -106,19 +140,7 @@ class MenuModifierService
             ],
         ])->validate();
 
-        $price = $data['additional_price'];
-
-        if (! is_string($price) && ! is_int($price)) {
-            throw ValidationException::withMessages([
-                'additional_price' => 'Use a decimal string for the price.',
-            ]);
-        }
-
-        $data['additional_price'] = in_array(
-            (string) $price,
-            ['0', '0.0', '0.00'],
-            true
-        ) ? '0.00' : $this->prices->normalize($price);
+        $data['additional_price'] = $this->prices->normalize($data['additional_price'], allowZero: true);
 
         return DB::transaction(function () use (
             $hotel, $outlet, $menu, $group, $data

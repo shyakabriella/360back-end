@@ -82,6 +82,7 @@ class MenuManagementController extends Controller
     }
 
     public function publish(
+        Request $request,
         Hotel $hotel,
         Outlet $outlet,
         Menu $menu,
@@ -92,11 +93,12 @@ class MenuManagementController extends Controller
         );
 
         return response()->json([
-            'data' => $service->publish($hotel, $outlet, $menu),
+            'data' => $service->publish($hotel, $outlet, $menu, $request->user()),
         ]);
     }
 
     public function unpublish(
+        Request $request,
         Hotel $hotel,
         Outlet $outlet,
         Menu $menu,
@@ -107,11 +109,12 @@ class MenuManagementController extends Controller
         );
 
         return response()->json([
-            'data' => $service->unpublish($hotel, $outlet, $menu),
+            'data' => $service->unpublish($hotel, $outlet, $menu, $request->user()),
         ]);
     }
 
     public function archive(
+        Request $request,
         Hotel $hotel,
         Outlet $outlet,
         Menu $menu,
@@ -121,7 +124,7 @@ class MenuManagementController extends Controller
             'menus.archive', $hotel, $outlet, $menu
         );
 
-        $service->archiveMenu($hotel, $outlet, $menu);
+        $service->archiveMenu($hotel, $outlet, $menu, $request->user());
 
         return response()->noContent();
     }
@@ -180,6 +183,7 @@ class MenuManagementController extends Controller
     }
 
     public function archiveCategory(
+        Request $request,
         Hotel $hotel,
         Outlet $outlet,
         Menu $menu,
@@ -192,8 +196,7 @@ class MenuManagementController extends Controller
         );
 
         $service->archiveCategory(
-            $hotel, $outlet, $menu, $category
-        );
+            $hotel, $outlet, $menu, $category, $request->user());
 
         return response()->noContent();
     }
@@ -369,6 +372,7 @@ class MenuManagementController extends Controller
     }
 
     public function archiveItem(
+        Request $request,
         Hotel $hotel,
         Outlet $outlet,
         Menu $menu,
@@ -381,8 +385,7 @@ class MenuManagementController extends Controller
         );
 
         $service->archiveItem(
-            $hotel, $outlet, $menu, $item
-        );
+            $hotel, $outlet, $menu, $item, $request->user());
 
         return response()->noContent();
     }

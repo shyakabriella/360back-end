@@ -101,7 +101,8 @@ class MenuImageService
                 $stored = $disk->putFileAs(
                     $directory,
                     $image,
-                    $filename
+                    $filename,
+                    ['visibility' => 'private']
                 );
 
                 if ($stored === false) {
@@ -120,9 +121,13 @@ class MenuImageService
                     'width' => $dimensions[0],
                     'height' => $dimensions[1],
                     'alt_text' => $altText,
-                    'is_primary' => $count === 0,
+                    'is_primary' => ! $item->images()->where('is_primary', true)->exists(),
                     'sort_order' => $count,
-                ])->save();
+                ]);
+
+                if (! $record->save()) {
+                    throw new RuntimeException('Image creation was cancelled.');
+                }
 
                 return $record->fresh();
             });
@@ -153,13 +158,13 @@ class MenuImageService
                 ->lockForUpdate()
                 ->findOrFail($image->id);
 
-            $item->images()->update([
+            $item->images()->whereKeyNot($image->id)->update([
                 'is_primary' => false,
             ]);
 
-            $image->forceFill([
-                'is_primary' => true,
-            ])->save();
+            if (! $image->forceFill(['is_primary' => true])->save()) {
+                throw new RuntimeException('Primary image update was cancelled.');
+            }
 
             return $image->fresh();
         });
@@ -186,17 +191,19 @@ class MenuImageService
             $path = $image->storage_path;
             $primary = $image->is_primary;
 
-            $image->delete();
+            if (! $image->delete()) {
+                throw new RuntimeException('Image deletion was cancelled.');
+            }
 
-            if ($primary) {
+            if ($primary || ! $item->images()->where('is_primary', true)->exists()) {
                 $replacement = $item->images()
                     ->orderBy('sort_order')
                     ->orderBy('id')
                     ->first();
 
-                $replacement?->forceFill([
-                    'is_primary' => true,
-                ])->save();
+                if ($replacement) {
+                    $this->setPrimary($hotel, $outlet, $menu, $item, $replacement);
+                }
             }
 
             DB::afterCommit(function () use ($path) {

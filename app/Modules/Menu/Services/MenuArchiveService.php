@@ -7,6 +7,7 @@ use App\Models\Menu;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Outlet;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -20,11 +21,11 @@ class MenuArchiveService
     public function archiveMenu(
         Hotel $hotel,
         Outlet $outlet,
-        Menu $menu
+        Menu $menu,
+        ?User $actor = null
     ): void {
         DB::transaction(function () use (
-            $hotel, $outlet, $menu
-        ) {
+            $hotel, $outlet, $menu, $actor) {
             $menu = $this->menus->lockMenu(
                 $hotel, $outlet, $menu
             );
@@ -40,7 +41,11 @@ class MenuArchiveService
                 'published_at' => null,
             ])->save();
 
-            $menu->delete();
+            if (! $menu->delete()) {
+                throw new \RuntimeException('Catalog archive was cancelled.');
+            }
+
+            MenuLifecycleAudit::record('archived', $menu, $menu, $actor);
         });
     }
 
@@ -48,11 +53,11 @@ class MenuArchiveService
         Hotel $hotel,
         Outlet $outlet,
         Menu $menu,
-        MenuCategory $category
+        MenuCategory $category,
+        ?User $actor = null
     ): void {
         DB::transaction(function () use (
-            $hotel, $outlet, $menu, $category
-        ) {
+            $hotel, $outlet, $menu, $category, $actor) {
             $menu = $this->menus->lockMenu(
                 $hotel, $outlet, $menu
             );
@@ -73,7 +78,11 @@ class MenuArchiveService
                 'status' => 'inactive',
             ])->save();
 
-            $category->delete();
+            if (! $category->delete()) {
+                throw new \RuntimeException('Catalog archive was cancelled.');
+            }
+
+            MenuLifecycleAudit::record('archived', $menu, $category, $actor);
         });
     }
 
@@ -81,11 +90,11 @@ class MenuArchiveService
         Hotel $hotel,
         Outlet $outlet,
         Menu $menu,
-        MenuItem $item
+        MenuItem $item,
+        ?User $actor = null
     ): void {
         DB::transaction(function () use (
-            $hotel, $outlet, $menu, $item
-        ) {
+            $hotel, $outlet, $menu, $item, $actor) {
             $item = $this->items->lockItem(
                 $hotel, $outlet, $menu, $item
             );
@@ -95,7 +104,11 @@ class MenuArchiveService
                 'availability_status' => 'temporarily_unavailable',
             ])->save();
 
-            $item->delete();
+            if (! $item->delete()) {
+                throw new \RuntimeException('Catalog archive was cancelled.');
+            }
+
+            MenuLifecycleAudit::record('archived', $menu, $item, $actor);
         });
     }
 }

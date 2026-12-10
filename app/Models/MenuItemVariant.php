@@ -16,6 +16,7 @@ class MenuItemVariant extends Model
     protected function casts(): array
     {
         return [
+            'translations' => 'array',
             'price' => 'decimal:2',
             'is_available' => 'boolean',
             'sort_order' => 'integer',

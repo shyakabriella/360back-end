@@ -106,6 +106,45 @@ class MenuOptionUpdateService
         });
     }
 
+    public function archiveVariant(
+        Hotel $hotel,
+        Outlet $outlet,
+        Menu $menu,
+        MenuItem $item,
+        MenuItemVariant $variant,
+        ?User $actor = null
+    ): void {
+        DB::transaction(function () use ($hotel, $outlet, $menu, $item, $variant, $actor) {
+            $item = $this->items->lockItem($hotel, $outlet, $menu, $item);
+            $variant = $item->variants()->lockForUpdate()->findOrFail($variant->id);
+            if (! $variant->delete()) {
+                throw new \RuntimeException('Catalog archive was cancelled.');
+            }
+
+            MenuLifecycleAudit::record('archived', $menu, $variant, $actor);
+        });
+    }
+
+    public function archiveModifier(
+        Hotel $hotel,
+        Outlet $outlet,
+        Menu $menu,
+        MenuModifierGroup $group,
+        MenuModifier $modifier,
+        ?User $actor = null
+    ): void {
+        DB::transaction(function () use ($hotel, $outlet, $menu, $group, $modifier, $actor) {
+            $menu = $this->menus->lockMenu($hotel, $outlet, $menu);
+            $group = $menu->modifierGroups()->lockForUpdate()->findOrFail($group->id);
+            $modifier = $group->modifiers()->lockForUpdate()->findOrFail($modifier->id);
+            if (! $modifier->delete()) {
+                throw new \RuntimeException('Catalog archive was cancelled.');
+            }
+
+            MenuLifecycleAudit::record('archived', $menu, $modifier, $actor);
+        });
+    }
+
     public function changeVariantPrice(
         Hotel $hotel,
         Outlet $outlet,
@@ -113,12 +152,12 @@ class MenuOptionUpdateService
         MenuItem $item,
         MenuItemVariant $variant,
         User $actor,
-        string|int $price,
+        mixed $price,
         string $reason
     ): MenuItemVariant {
         $price = $this->prices->normalize($price);
 
-        $this->validateReason($reason);
+        $this->prices->validateChange($actor, $reason);
 
         return DB::transaction(function () use (
             $hotel, $outlet, $menu, $item,
@@ -148,9 +187,9 @@ class MenuOptionUpdateService
                 $reason
             );
 
-            $variant->forceFill([
-                'price' => $price,
-            ])->save();
+            if (! $variant->forceFill(['price' => $price])->save()) {
+                throw new \RuntimeException('Price update was cancelled.');
+            }
 
             return $variant->fresh();
         });
@@ -163,17 +202,12 @@ class MenuOptionUpdateService
         MenuModifierGroup $group,
         MenuModifier $modifier,
         User $actor,
-        string|int $price,
+        mixed $price,
         string $reason
     ): MenuModifier {
-        $price = preg_match(
-            '/\A0{1,9}(?:\.0{1,2})?\z/',
-            (string) $price
-        )
-            ? '0.00'
-            : $this->prices->normalize($price);
+        $price = $this->prices->normalize($price, allowZero: true);
 
-        $this->validateReason($reason);
+        $this->prices->validateChange($actor, $reason);
 
         return DB::transaction(function () use (
             $hotel, $outlet, $menu, $group,
@@ -207,21 +241,12 @@ class MenuOptionUpdateService
                 $reason
             );
 
-            $modifier->forceFill([
-                'additional_price' => $price,
-            ])->save();
+            if (! $modifier->forceFill(['additional_price' => $price])->save()) {
+                throw new \RuntimeException('Price update was cancelled.');
+            }
 
             return $modifier->fresh();
         });
-    }
-
-    private function validateReason(string $reason): void
-    {
-        if (blank($reason) || mb_strlen($reason) > 1000) {
-            throw ValidationException::withMessages([
-                'reason' => 'A valid price change reason is required.',
-            ]);
-        }
     }
 
     private function recordHistory(

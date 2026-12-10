@@ -2,13 +2,22 @@
 
 namespace App\Modules\Menu\Services;
 
+use App\Models\User;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
 
 class MenuPriceService
 {
     public function normalize(
-        string|int $price
+        mixed $price,
+        bool $allowZero = false
     ): string {
+        if (! is_string($price) && ! is_int($price)) {
+            throw ValidationException::withMessages([
+                'price' => 'Send price as a decimal string.',
+            ]);
+        }
+
         $value = (string) $price;
 
         if (! preg_match(
@@ -48,6 +57,7 @@ class MenuPriceService
         if (
             $whole === '0' &&
             $fraction === '00' &&
+            ! $allowZero &&
             ! config('digital_menu.allow_free_items')
         ) {
             throw ValidationException::withMessages([
@@ -56,5 +66,18 @@ class MenuPriceService
         }
 
         return $whole.'.'.$fraction;
+    }
+
+    public function validateChange(User $actor, string $reason): void
+    {
+        if (! $actor->exists || $actor->getKey() === null) {
+            throw new AuthorizationException('A persisted staff actor is required.');
+        }
+
+        if (blank($reason) || mb_strlen($reason) > 1000) {
+            throw ValidationException::withMessages([
+                'reason' => 'A valid price change reason is required.',
+            ]);
+        }
     }
 }

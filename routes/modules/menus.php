@@ -62,6 +62,9 @@ Route::prefix('v1/hotels/{hotel}/outlets/{outlet}/menus')
             Route::prefix('modifier-groups/{group}')
                 ->group(function () {
 
+                    Route::patch('/', [Options::class, 'updateGroup']);
+                    Route::delete('modifiers/{modifier}', [Options::class, 'archiveModifier']);
+
                     Route::post(
                         'modifiers',
                         [Options::class, 'storeModifier']
@@ -110,6 +113,8 @@ Route::prefix('v1/hotels/{hotel}/outlets/{outlet}/menus')
                     'variants/{variant}',
                     [Options::class, 'updateVariant']
                 );
+
+                Route::delete('variants/{variant}', [Options::class, 'archiveVariant']);
 
                 Route::patch(
                     'variants/{variant}/price',
