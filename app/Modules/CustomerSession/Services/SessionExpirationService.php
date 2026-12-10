@@ -3,6 +3,7 @@
 namespace App\Modules\CustomerSession\Services;
 
 use App\Models\CustomerSession;
+use App\Modules\CustomerSession\Events\CustomerSessionClosed;
 use Illuminate\Support\Facades\DB;
 
 class SessionExpirationService
@@ -44,6 +45,8 @@ class SessionExpirationService
                             'previous_status' => 'pending',
                             'new_status' => 'expired',
                         ]);
+
+                        event(new CustomerSessionClosed($session->id));
 
                         return true;
                     });

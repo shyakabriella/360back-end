@@ -8,6 +8,7 @@ use App\Models\Outlet;
 use App\Models\OutletTable;
 use App\Models\TableQrCode;
 use App\Models\User;
+use App\Modules\CustomerSession\Events\CustomerSessionClosed;
 use App\Modules\QrCode\Services\PublicQrResolver;
 use App\Modules\Table\Services\TableLifecycleService;
 use Illuminate\Support\Facades\DB;
@@ -182,6 +183,8 @@ class SessionApprovalService
                 'new_status' => 'cancelled',
                 'reason' => $reason,
             ]);
+
+            event(new CustomerSessionClosed($session->id));
 
             return $session->fresh();
         });
