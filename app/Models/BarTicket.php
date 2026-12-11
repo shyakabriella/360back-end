@@ -20,6 +20,8 @@ class BarTicket extends Model
             'accepted_at' => 'datetime',
             'preparation_started_at' => 'datetime',
             'estimated_ready_at' => 'datetime',
+            'original_estimate_minutes' => 'integer',
+            'original_estimated_ready_at' => 'datetime',
             'ready_at' => 'datetime',
             'collected_at' => 'datetime',
             'cancelled_at' => 'datetime',
@@ -100,7 +102,6 @@ class BarTicket extends Model
             'preparing',
             'partially_ready',
         ], true)
-            && $this->estimated_ready_at !== null
-            && $this->estimated_ready_at->isPast();
+            && ($this->estimated_ready_at?->isPast() || $this->original_estimated_ready_at?->isPast());
     }
 }

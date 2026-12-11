@@ -15,7 +15,12 @@ interface BarOrderGateway
      * Return an authoritative confirmed preparation batch.
      *
      * Verify tenant, outlet, preparation station,
-     * order state and item ownership.
+     * order state and item ownership. Return hotel_public_id,
+     * outlet_public_id and station_public_id with the snapshot.
+     *
+     * For an already imported batch, return the authoritative confirmed
+     * snapshot even after the batch progresses. Revisions that change the
+     * snapshot require explicit reconciliation.
      *
      * Throw an exception for an invalid batch.
      */
@@ -38,14 +43,19 @@ interface BarOrderGateway
      * Synchronize preparation quantities and timestamps
      * with the authoritative Order Management records.
      *
-     * Must participate in the caller's transaction.
+     * Must participate in the caller's transaction. Use Bar as the
+     * preparation writer for bar/coffee batches. Order owns served and
+     * financial state. Treat readiness, disposition and collection as
+     * separate cumulative facts and identify the matching Bar audit op.
      */
     public function synchronize(
         BarTicket $ticket
     ): void;
 
     /**
-     * Verify the responsible waiter and collection rights.
+     * Verify scoped order/item ownership and current waiter responsibility.
+     * When called in a transaction, retain the order/session authorization
+     * locks through collection and synchronization.
      */
     public function canCollect(
         User $waiter,

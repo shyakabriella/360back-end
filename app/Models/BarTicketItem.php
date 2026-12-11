@@ -14,6 +14,8 @@ class BarTicketItem extends Model
     {
         return [
             'quantity' => 'integer',
+            'disposed_quantity' => 'integer',
+            'preparation_snapshot' => 'array',
             'ready_quantity' => 'integer',
             'collected_quantity' => 'integer',
             'cancelled_quantity' => 'integer',
@@ -41,13 +43,18 @@ class BarTicketItem extends Model
         return $this->belongsTo(BarTicket::class);
     }
 
+    public function effectiveReadyQuantity(): int
+    {
+        return $this->ready_quantity - ($this->disposed_quantity ?? 0);
+    }
+
     public function remainingPreparationQuantity(): int
     {
         return max(
             0,
             $this->quantity
                 - $this->cancelled_quantity
-                - $this->ready_quantity
+                - $this->effectiveReadyQuantity()
         );
     }
 
@@ -55,7 +62,7 @@ class BarTicketItem extends Model
     {
         return max(
             0,
-            $this->ready_quantity
+            $this->effectiveReadyQuantity()
                 - $this->collected_quantity
         );
     }

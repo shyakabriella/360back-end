@@ -8,15 +8,20 @@ use App\Models\BarTicketItem;
 use App\Models\Hotel;
 use App\Models\Outlet;
 use App\Models\User;
+use App\Modules\Bar\Contracts\BarInventoryGateway;
 use App\Modules\Bar\Contracts\BarOrderGateway;
+use App\Modules\Bar\Enums\BeverageFulfillmentMethod;
 use App\Modules\Bar\Policies\BarTicketAuthorization;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class BarItemPreparationService
 {
+    use SynchronizesBarTicketStatus;
+
     public function __construct(
-        private BarTicketLifecycleService $lifecycle,
+        private BarProfileService $profiles,
         private BarTicketAuthorization $authorization,
         private BarTicketRules $rules,
         private BarOrderGateway $orders
@@ -29,14 +34,15 @@ class BarItemPreparationService
         BarTicket $ticket,
         BarTicketItem $item,
         User $actor,
-        int $targetQuantity
+        int $targetQuantity,
+        bool $stockOnly = false
     ): BarTicket {
         return DB::transaction(function () use (
             $hotel, $outlet, $profile,
-            $ticket, $item, $actor, $targetQuantity
+            $ticket, $item, $actor, $targetQuantity, $stockOnly
         ) {
             [$profile, $ticket] =
-                $this->lifecycle->lockTicket(
+                $this->profiles->lockTicket(
                     $hotel, $outlet, $profile, $ticket
                 );
 
@@ -46,12 +52,18 @@ class BarItemPreparationService
                 $outlet,
                 $profile,
                 'bar.tickets.ready',
-                ['bar_manager', 'bartender', 'barista']
+                ['bar_manager', 'bartender', 'barista'],
+                $ticket
             );
 
             $item = $ticket->items()
                 ->lockForUpdate()
                 ->findOrFail($item->id);
+
+            $method = BeverageFulfillmentMethod::tryFrom($item->fulfillment_method ?? '');
+            abort_unless($method, 422, 'Authoritative beverage classification is required.');
+
+            abort_if($stockOnly && $method !== BeverageFulfillmentMethod::DirectStock, 422);
 
             if (
                 $targetQuantity > 0 &&
@@ -63,6 +75,7 @@ class BarItemPreparationService
             abort_unless(
                 $profile->canContinuePreparation() &&
                 in_array($ticket->status, [
+                    'accepted',
                     'preparing',
                     'partially_ready',
                 ], true),
@@ -74,6 +87,12 @@ class BarItemPreparationService
             $increment = $targetQuantity
                 - $item->ready_quantity;
 
+            abort_unless($method === BeverageFulfillmentMethod::DirectStock || $item->preparation_started_at !== null, 422);
+
+            if ($method === BeverageFulfillmentMethod::DirectStock && $item->status === 'pending') {
+                $item->status = 'preparing';
+            }
+
             if (! $this->rules->canMarkReady(
                 $item,
                 $increment
@@ -81,6 +100,14 @@ class BarItemPreparationService
                 throw ValidationException::withMessages([
                     'quantity' => 'Invalid ready quantity.',
                 ]);
+            }
+
+            $operationId = (string) Str::ulid();
+
+            if (app()->bound(BarInventoryGateway::class)) {
+                $inventory = app(BarInventoryGateway::class);
+                $inventory->ensureAvailable($item, $increment);
+                $inventory->requestConsumption($item, $increment, $operationId);
             }
 
             $previous = $ticket->status;
@@ -99,58 +126,16 @@ class BarItemPreparationService
 
             $this->refreshStatus($ticket);
 
-            $ticket->histories()->create([
-                'performed_by' => $actor->id,
-                'actor_type' => 'staff',
-                'event' => 'item_quantity_ready',
-                'previous_status' => $previous,
-                'new_status' => $ticket->status,
-                'details' => [
-                    'item_public_id' => $item->public_id,
-                    'additional_ready_quantity' => $increment,
-                    'total_ready_quantity' => $targetQuantity,
-                ],
-            ]);
+            BarAudit::ticket($ticket, 'item_quantity_ready', $actor, [
+                'item_public_id' => $item->public_id,
+                'fulfillment_method' => $method->value,
+                'additional_ready_quantity' => $increment,
+                'total_ready_quantity' => $targetQuantity,
+            ], previousStatus: $previous, operationId: $operationId);
 
             $this->orders->synchronize($ticket);
 
             return $ticket->fresh()->load('items');
         });
-    }
-
-    public function refreshStatus(
-        BarTicket $ticket
-    ): void {
-
-        if (DB::transactionLevel() < 1) {
-            throw new \LogicException(
-                'Bar status synchronization requires a transaction.'
-            );
-        }
-
-        $items = $ticket->items()
-            ->lockForUpdate()
-            ->get();
-
-        $next = $this->rules->aggregateStatus(
-            $items
-        );
-
-        $this->rules->ensureTransition(
-            $ticket->status,
-            $next
-        );
-
-        $ticket->status = $next;
-
-        if (in_array($next, ['ready', 'collected'], true)) {
-            $ticket->ready_at ??= now();
-        }
-
-        if ($next === 'collected') {
-            $ticket->collected_at ??= now();
-        }
-
-        $ticket->save();
     }
 }

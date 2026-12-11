@@ -11,3 +11,7 @@ Artisan::command('inspire', function () {
 if (config('service_requests.schedule_enabled')) {
     Schedule::command('irp:service-requests-escalate --reconcile')->everyMinute()->withoutOverlapping();
 }
+
+if (config('bar.delay_schedule_enabled')) {
+    Schedule::command('irp:bar-escalate-delays --scheduled')->everyMinute()->withoutOverlapping();
+}

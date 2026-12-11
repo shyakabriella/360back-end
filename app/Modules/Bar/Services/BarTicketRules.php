@@ -86,7 +86,7 @@ class BarTicketRules
     ): bool {
         return $this->validQuantities(
             $item->quantity,
-            $item->ready_quantity,
+            $item->effectiveReadyQuantity(),
             $item->collected_quantity,
             $item->cancelled_quantity
         )
@@ -106,7 +106,7 @@ class BarTicketRules
     ): bool {
         return $this->validQuantities(
             $item->quantity,
-            $item->ready_quantity,
+            $item->effectiveReadyQuantity(),
             $item->collected_quantity,
             $item->cancelled_quantity
         )
@@ -125,7 +125,7 @@ class BarTicketRules
     ): string {
         if (! $this->validQuantities(
             $item->quantity,
-            $item->ready_quantity,
+            $item->effectiveReadyQuantity(),
             $item->collected_quantity,
             $item->cancelled_quantity
         )) {
@@ -145,15 +145,15 @@ class BarTicketRules
             return 'collected';
         }
 
-        if ($item->ready_quantity === $required) {
+        if ($item->effectiveReadyQuantity() === $required) {
             return 'ready';
         }
 
-        if ($item->ready_quantity > 0) {
+        if ($item->effectiveReadyQuantity() > 0) {
             return 'partially_ready';
         }
 
-        return 'preparing';
+        return $item->status === 'pending' ? 'pending' : 'preparing';
     }
 
     public function aggregateStatus(
@@ -175,7 +175,7 @@ class BarTicketRules
             $required += $item->quantity
                 - $item->cancelled_quantity;
 
-            $ready += $item->ready_quantity;
+            $ready += $item->effectiveReadyQuantity();
 
             $collected += $item->collected_quantity;
         }

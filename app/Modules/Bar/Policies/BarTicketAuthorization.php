@@ -3,11 +3,13 @@
 namespace App\Modules\Bar\Policies;
 
 use App\Models\BarStationProfile;
+use App\Models\BarTicket;
 use App\Models\Hotel;
 use App\Models\Outlet;
 use App\Models\User;
 use App\Modules\Bar\Contracts\BarStaffEligibilityVerifier;
 use App\Modules\Bar\Services\BarOperationalRules;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class BarTicketAuthorization
@@ -23,7 +25,8 @@ class BarTicketAuthorization
         Outlet $outlet,
         BarStationProfile $profile,
         string $permission,
-        array $allowedRoles
+        array $allowedRoles,
+        ?BarTicket $ticket = null
     ): void {
         $station = $profile
             ->preparationStation()
@@ -36,7 +39,7 @@ class BarTicketAuthorization
             404
         );
 
-        $actor = $actor->fresh();
+        $actor = User::query()->when(DB::transactionLevel() > 0, fn ($query) => $query->lockForUpdate())->find($actor->id);
 
         abort_unless(
             $actor && $actor->isActive(),
@@ -50,7 +53,9 @@ class BarTicketAuthorization
 
         abort_unless(
             $profile->isActive() &&
+            $outlet->fresh()?->isActive() &&
             $station->status === 'active' &&
+            array_key_exists($station->type, config('outlets.station_types', [])) &&
             $this->rules->supportsStationType(
                 (string) $station->type
             ),
@@ -74,6 +79,13 @@ class BarTicketAuthorization
                 $actor,
                 $assignment->assignment_role
             ),
+            403
+        );
+
+        abort_unless(
+            $ticket === null || $ticket->assigned_to === $actor->id ||
+            ($ticket->assigned_to === null && $ticket->status === 'pending' && $permission === 'bar.tickets.accept') ||
+            ($assignment->isManager() && Gate::forUser($actor)->allows('bar.tickets.view-all', [$hotel, $outlet])),
             403
         );
     }

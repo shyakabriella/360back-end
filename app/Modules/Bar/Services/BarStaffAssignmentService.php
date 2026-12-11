@@ -77,9 +77,10 @@ class BarStaffAssignmentService
             abort_unless(
                 $profile->isActive() &&
                 $station->status === 'active' &&
-                $this->rules->supportsStationType(
-                    (string) $station->type
-                ) &&
+                array_key_exists($station->type, config('outlets.station_types', [])) &&
+                    $this->rules->supportsStationType(
+                        (string) $station->type
+                    ) &&
                 $outlet->fresh()?->isActive() &&
                 $employee->isActive() &&
                 $this->eligibility->isEligible(
@@ -125,6 +126,9 @@ class BarStaffAssignmentService
 
                 'assignment_reason' => $reason,
             ])->save();
+
+            BarAudit::operation($profile, 'staff_assigned', $actor, $assignment->public_id, null,
+                ['employee_id' => $employee->id, 'role' => $role], $reason);
 
             return $assignment->fresh();
         });
@@ -178,16 +182,13 @@ class BarStaffAssignmentService
                 return $assignment;
             }
 
-            $contract = BarWorkloadVerifier::class;
+            $workload = app()->bound(BarWorkloadVerifier::class)
+                ? app(BarWorkloadVerifier::class)
+                : app(BarTicketWorkloadVerifier::class);
 
-            if (
-                ! app()->bound($contract) ||
-                ! app($contract)->canReleaseStaff(
-                    $assignment
-                )
-            ) {
+            if (! $workload->canReleaseStaff($assignment)) {
                 throw ValidationException::withMessages([
-                    'assignment' => 'Outstanding responsibilities require verification.',
+                    'assignment' => 'Outstanding responsibilities or staff coverage require verification.',
                 ]);
             }
 
@@ -200,6 +201,9 @@ class BarStaffAssignmentService
 
                 'end_reason' => $reason,
             ])->save();
+
+            BarAudit::operation($profile, 'staff_released', $actor, $assignment->public_id,
+                ['status' => 'active'], ['status' => 'ended'], $reason);
 
             return $assignment->fresh();
         });

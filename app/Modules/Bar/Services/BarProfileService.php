@@ -3,11 +3,13 @@
 namespace App\Modules\Bar\Services;
 
 use App\Models\BarStationProfile;
+use App\Models\BarTicket;
 use App\Models\Hotel;
 use App\Models\Outlet;
 use App\Models\OutletPreparationStation;
 use App\Models\User;
 use App\Modules\Bar\Contracts\BarWorkloadVerifier;
+use App\Modules\Settings\Services\HotelSettingsService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
@@ -17,7 +19,8 @@ use LogicException;
 class BarProfileService
 {
     public function __construct(
-        private BarOperationalRules $rules
+        private BarOperationalRules $rules,
+        private ?HotelSettingsService $settings = null
     ) {}
 
     public function lockStation(
@@ -62,6 +65,23 @@ class BarProfileService
             ->where('preparation_station_id', $station->id)
             ->lockForUpdate()
             ->findOrFail($profile->id);
+    }
+
+    public function lockTicket(
+        Hotel $hotel,
+        Outlet $outlet,
+        BarStationProfile $profile,
+        BarTicket $ticket
+    ): array {
+        $profile = $this->lockProfile(
+            $hotel, $outlet, $profile
+        );
+
+        $ticket = $profile->tickets()
+            ->lockForUpdate()
+            ->findOrFail($ticket->id);
+
+        return [$profile, $ticket];
     }
 
     public function validateSettings(
@@ -172,6 +192,7 @@ class BarProfileService
 
             if (
                 $station->status !== 'active' ||
+                ! array_key_exists($station->type, config('outlets.station_types', [])) ||
                 ! $this->rules->supportsStationType(
                     (string) $station->type
                 )
@@ -193,11 +214,21 @@ class BarProfileService
                 ]);
             }
 
+            $hotelDefaults = $this->settings?->category($hotel, 'bar') ?? [];
+            $effective = $this->validateSettings(array_replace(
+                config('bar.defaults'),
+                array_filter([
+                    'default_preparation_minutes' => $hotelDefaults['default_preparation_minutes'] ?? null,
+                    'acceptance_required' => $hotelDefaults['acceptance_required'] ?? null,
+                    'estimate_required' => $hotelDefaults['preparation_eta_required'] ?? null,
+                ], fn ($value): bool => $value !== null),
+                $data,
+            ));
+
             $profile = new BarStationProfile;
 
             $profile->forceFill([
-                ...config('bar.defaults'),
-                ...$data,
+                ...$effective,
 
                 'preparation_station_id' => $station->id,
 
@@ -211,6 +242,8 @@ class BarProfileService
 
                 'updated_by' => $actor->id,
             ])->save();
+
+            BarAudit::operation($profile, 'profile_created', $actor, $profile->public_id, null, $effective);
 
             return $profile->fresh();
         });
@@ -251,16 +284,7 @@ class BarProfileService
                 $data['maximum_concurrent_tickets'] <
                     $profile->maximum_concurrent_tickets
             ) {
-                $contract = BarWorkloadVerifier::class;
-
-                if (! app()->bound($contract)) {
-                    throw ValidationException::withMessages([
-                        'capacity' => 'Bar workload cannot yet be verified.',
-                    ]);
-                }
-
-                $count = app($contract)
-                    ->activeTicketCount($profile);
+                $count = $profile->tickets()->activePreparation()->count();
 
                 if (
                     $count < 0 ||
@@ -272,12 +296,46 @@ class BarProfileService
                 }
             }
 
-            $profile->forceFill([
-                ...$data,
-                'updated_by' => $actor->id,
-            ])->save();
+            $previous = $profile->only(array_keys($data));
+            $profile->forceFill($data);
+            if ($profile->isDirty()) {
+                $profile->forceFill(['updated_by' => $actor->id])->save();
+                BarAudit::operation($profile, 'profile_configured', $actor, $profile->public_id, $previous, $profile->only(array_keys($data)));
+            }
 
             return $profile->fresh();
+        });
+    }
+
+    public function setActive(Hotel $hotel, Outlet $outlet, BarStationProfile $profile, User $actor, bool $active): BarStationProfile
+    {
+        return DB::transaction(function () use ($hotel, $outlet, $profile, $actor, $active): BarStationProfile {
+            $profile = $this->lockProfile($hotel, $outlet, $profile);
+            $actor = $actor->fresh();
+            abort_unless($actor?->isActive(), 403);
+            $operation = $active ? 'activate' : 'deactivate';
+            Gate::forUser($actor)->authorize('bar.profiles.'.$operation, [$hotel, $outlet]);
+            if ($profile->isActive() === $active) {
+                return $profile;
+            }
+
+            if ($active) {
+                $station = $profile->preparationStation;
+                abort_unless($outlet->fresh()?->isActive() && $station->status === 'active'
+                    && array_key_exists($station->type, config('outlets.station_types', []))
+                    && $this->rules->supportsStationType($station->type), 422);
+            } else {
+                abort_unless($profile->operational_status === 'closed', 422, 'Close the bar before deactivation.');
+                $workload = app()->bound(BarWorkloadVerifier::class) ? app(BarWorkloadVerifier::class) : app(BarTicketWorkloadVerifier::class);
+                abort_unless($workload->unresolvedTicketCount($profile) === 0, 422, 'Resolve outstanding beverage obligations first.');
+            }
+
+            $previous = $profile->status;
+            $profile->forceFill(['status' => $active ? 'active' : 'inactive', 'updated_by' => $actor->id])->save();
+            BarAudit::operation($profile, $active ? 'profile_activated' : 'profile_deactivated', $actor, $profile->public_id,
+                ['status' => $previous], ['status' => $profile->status]);
+
+            return $profile;
         });
     }
 }

@@ -55,6 +55,11 @@ class BarOperationalService
                 return $profile;
             }
 
+            if ($next !== 'closed') {
+                abort_unless($profile->isActive() && $profile->preparationStation->status === 'active'
+                    && $outlet->fresh()?->isActive(), 422);
+            }
+
             if ($next === 'open') {
                 $station = $profile
                     ->preparationStation()
@@ -64,6 +69,7 @@ class BarOperationalService
                     $profile->isActive() &&
                     $station->status === 'active' &&
                     $outlet->fresh()?->isActive() &&
+                    array_key_exists($station->type, config('outlets.station_types', [])) &&
                     $this->rules->supportsStationType(
                         (string) $station->type
                     ),
@@ -101,24 +107,16 @@ class BarOperationalService
             }
 
             if ($next === 'closed') {
-                $contract = BarWorkloadVerifier::class;
+                $workload = app()->bound(BarWorkloadVerifier::class) ? app(BarWorkloadVerifier::class) : app(BarTicketWorkloadVerifier::class);
 
-                if (! app()->bound($contract)) {
-                    throw ValidationException::withMessages([
-                        'bar' => 'Outstanding beverage workload cannot be verified.',
-                    ]);
-                }
-
-                if (! $this->rules->canClose(
-                    app($contract)
-                        ->unresolvedTicketCount($profile)
-                )) {
+                if (! $this->rules->canClose($workload->unresolvedTicketCount($profile))) {
                     throw ValidationException::withMessages([
                         'bar' => 'Resolve outstanding beverage tickets first.',
                     ]);
                 }
             }
 
+            $previous = $profile->operational_status;
             $profile->forceFill([
                 'operational_status' => $next,
 
@@ -126,6 +124,9 @@ class BarOperationalService
 
                 'updated_by' => $actor->id,
             ])->save();
+
+            BarAudit::operation($profile, 'operational_status_changed', $actor, $profile->public_id,
+                ['status' => $previous], ['status' => $next]);
 
             return $profile->fresh();
         });

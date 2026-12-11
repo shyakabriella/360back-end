@@ -10,6 +10,7 @@ class BarTicketHistory extends Model
     public const UPDATED_AT = null;
 
     protected $fillable = [
+        'operation_id',
         'performed_by',
         'actor_type',
         'event',

@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Modules\Bar\Contracts\BarStaffEligibilityVerifier;
+use App\Modules\Bar\Services\BarEmployeeEligibility;
 use App\Modules\CustomerSession\Events\CustomerSessionClosed;
 use App\Modules\ServiceRequest\Services\ServiceRequestSessionSynchronizationService;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -17,7 +19,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(BarStaffEligibilityVerifier::class, BarEmployeeEligibility::class);
     }
 
     /**

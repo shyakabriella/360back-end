@@ -15,9 +15,10 @@ use Illuminate\Validation\ValidationException;
 
 class BarCollectionService
 {
+    use SynchronizesBarTicketStatus;
+
     public function __construct(
-        private BarTicketLifecycleService $lifecycle,
-        private BarItemPreparationService $preparation,
+        private BarProfileService $profiles,
         private BarTicketRules $rules,
         private BarOrderGateway $orders
     ) {}
@@ -36,7 +37,7 @@ class BarCollectionService
             $ticket, $item, $waiter, $targetQuantity
         ) {
             [$profile, $ticket] =
-                $this->lifecycle->lockTicket(
+                $this->profiles->lockTicket(
                     $hotel, $outlet, $profile, $ticket
                 );
 
@@ -44,8 +45,10 @@ class BarCollectionService
                 ->lockForUpdate()
                 ->findOrFail($item->id);
 
+            abort_unless($outlet->fresh()?->isActive() && $profile->isActive(), 422);
+            $waiter = User::query()->lockForUpdate()->find($waiter->id);
             abort_unless(
-                $waiter->fresh()?->isActive(),
+                $waiter?->isActive(),
                 403
             );
 
@@ -102,7 +105,7 @@ class BarCollectionService
 
             $item->save();
 
-            $this->preparation->refreshStatus(
+            $this->refreshStatus(
                 $ticket
             );
 
@@ -112,18 +115,11 @@ class BarCollectionService
                 ])->save();
             }
 
-            $ticket->histories()->create([
-                'performed_by' => $waiter->id,
-                'actor_type' => 'staff',
-                'event' => 'item_quantity_collected',
-                'previous_status' => $previous,
-                'new_status' => $ticket->status,
-                'details' => [
-                    'item_public_id' => $item->public_id,
-                    'additional_collected_quantity' => $increment,
-                    'total_collected_quantity' => $targetQuantity,
-                ],
-            ]);
+            BarAudit::ticket($ticket, 'item_quantity_collected', $waiter, [
+                'item_public_id' => $item->public_id,
+                'additional_collected_quantity' => $increment,
+                'total_collected_quantity' => $targetQuantity,
+            ], previousStatus: $previous);
 
             $this->orders->synchronize($ticket);
 

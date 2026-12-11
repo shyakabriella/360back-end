@@ -2,6 +2,8 @@
 
 return [
 
+    'delay_schedule_enabled' => false,
+
     'supported_station_types' => [
         'bar',
         'coffee',
