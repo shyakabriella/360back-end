@@ -6,6 +6,7 @@ use App\Models\Hotel;
 use App\Models\Organization;
 use App\Models\Role;
 use App\Models\User;
+use App\Modules\Business\Services\BusinessModuleAccess;
 use Illuminate\Auth\Access\Response;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as Query;
@@ -162,7 +163,7 @@ class TenantAccess
     /** @return Collection<int, string> */
     public function permissions(User $user, Organization $organization, ?Hotel $hotel = null, bool $allowInactiveHotel = false): Collection
     {
-        return $this->grants($user)->where(function (Query $scope) use ($organization, $hotel, $allowInactiveHotel): void {
+        $permissions = $this->grants($user)->where(function (Query $scope) use ($organization, $hotel, $allowInactiveHotel): void {
             $this->platformGrant($scope);
             if ($organization->status !== 'active') {
                 return;
@@ -183,6 +184,18 @@ class TenantAccess
                     });
             });
         })->distinct()->pluck('permissions.slug');
+
+        if ($this->hasPlatformGrant($user)) {
+            return $permissions;
+        }
+
+        return app(
+            BusinessModuleAccess::class
+        )->filterPermissions(
+            $organization->getKey(),
+            $permissions
+        );
+
     }
 
     public function organization(User $user, Organization $organization, string $permission): Response

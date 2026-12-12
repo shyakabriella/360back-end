@@ -4,6 +4,7 @@ namespace App\Modules\Authentication\Resources;
 
 use App\Domain\HotelManagement\TenantAccess;
 use App\Models\User;
+use App\Modules\Business\Services\BusinessWorkspaceService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -30,6 +31,9 @@ class AuthenticatedUserResource extends JsonResource
             'created_at' => $this->created_at,
 
             'capabilities' => ['module01' => $this->moduleOneCapabilities()],
+
+            'workspace' => app(BusinessWorkspaceService::class)
+                ->resolve($this->resource),
         ];
     }
 

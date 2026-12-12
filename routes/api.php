@@ -26,3 +26,5 @@ require __DIR__.'/modules/menus.php';
 require __DIR__.'/modules/menu-workspace.php';
 
 require __DIR__.'/modules/service-request-workspace.php';
+
+require __DIR__.'/modules/business.php';
