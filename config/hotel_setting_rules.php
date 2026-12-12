@@ -4,7 +4,7 @@ return [
 
     'general.currency' => 'required|string|size:3|regex:/^[A-Z]{3}$/',
     'general.timezone' => 'required|timezone',
-    'general.language' => 'required|in:en,fr,rw,sw',
+    'general.language' => 'required|regex:/^[a-z]{2,3}(?:-[A-Z]{2})?$/i',
     'general.date_format' => 'required|in:d/m/Y,Y-m-d,m/d/Y',
     'general.time_format' => 'required|in:H:i,h:i A',
 
@@ -45,10 +45,10 @@ return [
     'notifications.push_notifications_enabled' => 'required|boolean',
 
     'billing.tax_enabled' => 'required|boolean',
-    'billing.tax_percentage' => 'required|numeric|min:0|max:100',
+    'billing.tax_percentage' => 'required|numeric|decimal:0,2|min:0|max:100',
     'billing.prices_include_tax' => 'required|boolean',
     'billing.service_charge_enabled' => 'required|boolean',
-    'billing.service_charge_percentage' => 'required|numeric|min:0|max:100',
+    'billing.service_charge_percentage' => 'required|numeric|decimal:0,2|min:0|max:100',
     'billing.discount_enabled' => 'required|boolean',
     'billing.discount_approval_required' => 'required|boolean',
     'billing.receipt_prefix' => 'required|string|max:10|alpha_dash:ascii',

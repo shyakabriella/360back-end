@@ -3,11 +3,13 @@
 namespace App\Modules\Settings\Requests;
 
 use App\Modules\Settings\Services\SettingsPermissionService;
+use Illuminate\Auth\Access\Response;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Facades\Gate;
 
 class UpdateHotelSettingsRequest extends FormRequest
 {
-    public function authorize(): bool
+    public function authorize(): Response
     {
         $permission = app(SettingsPermissionService::class)
             ->permission(
@@ -15,7 +17,7 @@ class UpdateHotelSettingsRequest extends FormRequest
                 'update'
             );
 
-        return $this->user()->can(
+        return Gate::inspect(
             $permission,
             $this->route('hotel')
         );

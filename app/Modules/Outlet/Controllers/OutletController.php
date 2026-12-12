@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Hotel;
 use App\Models\Outlet;
 use App\Modules\Outlet\Resources\OutletResource;
+use App\Modules\Outlet\Services\OutletAccess;
 use App\Modules\Outlet\Services\OutletLifecycleService;
 use App\Modules\Outlet\Services\OutletService;
 use Illuminate\Http\Request;
@@ -33,8 +34,8 @@ class OutletController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        $outlets = Outlet::query()
-            ->forHotel($hotel->id)
+        $outlets = app(OutletAccess::class)->visible(Outlet::query(), $request->user(), $hotel)
+            ->with('department:id,public_id')
             ->withCount([
                 'serviceAreas' => fn ($query) => $query->where('status', 'active'),
                 'memberships' => fn ($query) => $query->where('status', 'active'),
@@ -147,11 +148,6 @@ class OutletController extends Controller
         Hotel $hotel,
         Outlet $outlet
     ): void {
-        Gate::authorize($permission, $hotel);
-
-        abort_unless(
-            (int) $outlet->hotel_id === (int) $hotel->id,
-            404
-        );
+        app(OutletAccess::class)->authorize($permission, $hotel, $outlet);
     }
 }

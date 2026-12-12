@@ -1,10 +1,12 @@
 <?php
 
+use App\Http\Middleware\LockHotelForMutation;
 use App\Modules\Authentication\Middleware\EnsureAccountIsActive;
 use App\Modules\Authentication\Middleware\EnsureBearerToken;
 use App\Modules\Authentication\Middleware\EnsurePasswordChanged;
 use App\Modules\Outlet\Controllers\OutletConfigurationController;
 use App\Modules\Outlet\Controllers\OutletController;
+use App\Modules\Outlet\Controllers\OutletWorkspaceController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1/hotels/{hotel}/outlets')
@@ -13,6 +15,7 @@ Route::prefix('v1/hotels/{hotel}/outlets')
         EnsureBearerToken::class,
         EnsureAccountIsActive::class,
         EnsurePasswordChanged::class,
+        LockHotelForMutation::class,
     ])
     ->group(function () {
         Route::get('/', [
@@ -23,7 +26,17 @@ Route::prefix('v1/hotels/{hotel}/outlets')
             OutletController::class, 'store',
         ]);
 
+        Route::get('/options', [OutletWorkspaceController::class, 'options']);
+
         Route::prefix('{outlet}')->group(function () {
+            Route::get('/eligible-employees', [OutletWorkspaceController::class, 'employees']);
+
+            Route::delete('/', [OutletWorkspaceController::class, 'archiveOutlet']);
+
+            Route::delete('/areas/{area}', [OutletWorkspaceController::class, 'archiveArea']);
+
+            Route::delete('/stations/{station}', [OutletWorkspaceController::class, 'archiveStation']);
+
             Route::get('/', [
                 OutletController::class, 'show',
             ]);

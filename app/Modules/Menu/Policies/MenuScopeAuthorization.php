@@ -7,7 +7,7 @@ use App\Models\Menu;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use App\Models\Outlet;
-use Illuminate\Support\Facades\Gate;
+use App\Modules\Outlet\Services\OutletAccess;
 
 class MenuScopeAuthorization
 {
@@ -53,9 +53,6 @@ class MenuScopeAuthorization
             );
         }
 
-        Gate::authorize(
-            $permission,
-            [$hotel, $outlet]
-        );
+        app(OutletAccess::class)->authorize($permission, $hotel, $outlet);
     }
 }

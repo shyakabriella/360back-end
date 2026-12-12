@@ -8,11 +8,11 @@ use App\Models\Outlet;
 use App\Models\OutletPreparationStation;
 use App\Models\OutletServiceArea;
 use App\Models\User;
+use App\Modules\Outlet\Services\OutletAccess;
 use App\Modules\Outlet\Services\OutletFacilitiesService;
 use App\Modules\Outlet\Services\OutletMembershipService;
 use App\Modules\Outlet\Services\OutletScheduleService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class OutletConfigurationController extends Controller
@@ -215,11 +215,6 @@ class OutletConfigurationController extends Controller
         Hotel $hotel,
         Outlet $outlet
     ): void {
-        Gate::authorize($permission, $hotel);
-
-        abort_unless(
-            (int) $outlet->hotel_id === (int) $hotel->id,
-            404
-        );
+        app(OutletAccess::class)->authorize($permission, $hotel, $outlet);
     }
 }

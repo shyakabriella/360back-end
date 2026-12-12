@@ -92,7 +92,7 @@ class AuthenticationService
             );
 
             return [
-                'user' => $user,
+                'user' => $user->withAccessToken($token->accessToken),
                 'token' => $token->plainTextToken,
                 'expires_at' => $token->accessToken->expires_at,
             ];

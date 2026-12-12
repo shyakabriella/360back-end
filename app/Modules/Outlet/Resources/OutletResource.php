@@ -15,6 +15,7 @@ class OutletResource extends JsonResource
             'code' => $this->code,
             'slug' => $this->slug,
             'type' => $this->type,
+            'department_public_id' => $this->department?->public_id,
             'description' => $this->description,
             'phone' => $this->phone,
             'email' => $this->email,

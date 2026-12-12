@@ -7,12 +7,12 @@ use App\Models\Hotel;
 use App\Models\Outlet;
 use App\Models\OutletTable;
 use App\Models\TableQrCode;
+use App\Modules\Outlet\Services\OutletAccess;
 use App\Modules\QrCode\Resources\TableQrCodeResource;
 use App\Modules\QrCode\Services\BulkQrCodeService;
 use App\Modules\QrCode\Services\QrImageService;
 use App\Modules\QrCode\Services\TableQrCodeService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 
 class TableQrCodeController extends Controller
 {
@@ -237,7 +237,11 @@ class TableQrCodeController extends Controller
         Outlet $outlet,
         ?OutletTable $table = null
     ): void {
-        Gate::authorize($permission, $hotel);
+        app(OutletAccess::class)->authorize(
+            $permission,
+            $hotel,
+            $outlet
+        );
 
         abort_unless(
             (int) $outlet->hotel_id === (int) $hotel->id,

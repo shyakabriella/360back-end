@@ -38,7 +38,7 @@ Route::prefix('v1')->group(function () {
         });
 
     Route::prefix(
-        'hotels/{hotel}/outlets/{outlet}/service-requests'
+        'hotels/{hotel:public_id}/outlets/{outlet}/service-requests'
     )->middleware([
         'auth:sanctum',
         EnsureBearerToken::class,

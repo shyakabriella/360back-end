@@ -18,7 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
             EnforceApiAccountSecurity::class,
         ]);
 
-        //
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : route('login'));
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

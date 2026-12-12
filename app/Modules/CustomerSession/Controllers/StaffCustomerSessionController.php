@@ -9,8 +9,8 @@ use App\Models\Outlet;
 use App\Modules\CustomerSession\Resources\CustomerSessionResource;
 use App\Modules\CustomerSession\Services\SessionApprovalService;
 use App\Modules\CustomerSession\Services\SessionLifecycleService;
+use App\Modules\Outlet\Services\OutletAccess;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class StaffCustomerSessionController extends Controller
@@ -32,6 +32,7 @@ class StaffCustomerSessionController extends Controller
         ]);
 
         $sessions = CustomerSession::query()
+            ->with('outletTable')
             ->forHotel($hotel->id)
             ->forOutlet($outlet->id)
             ->when(
@@ -53,7 +54,7 @@ class StaffCustomerSessionController extends Controller
             'customer-sessions.view', $hotel, $outlet, $session
         );
 
-        return new CustomerSessionResource($session);
+        return new CustomerSessionResource($session->load('outletTable'));
     }
 
     public function approve(
@@ -174,7 +175,11 @@ class StaffCustomerSessionController extends Controller
             404
         );
 
-        Gate::authorize($permission, [$hotel, $outlet]);
+        app(OutletAccess::class)->authorize(
+            $permission,
+            $hotel,
+            $outlet
+        );
 
         if ($session) {
             abort_unless(

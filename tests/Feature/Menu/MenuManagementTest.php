@@ -30,7 +30,7 @@ class MenuManagementTest extends TestCase
             fn ($route): bool => str_starts_with($route->getActionName(), 'App\\Modules\\Menu\\Controllers\\')
         );
 
-        $this->assertCount(41, $routes);
+        $this->assertCount(46, $routes);
         $this->getJson('/api/v1/hotels/hotel/outlets/outlet/menus')->assertUnauthorized();
     }
 

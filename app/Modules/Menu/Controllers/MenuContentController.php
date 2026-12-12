@@ -12,10 +12,93 @@ use App\Modules\Menu\Policies\MenuScopeAuthorization;
 use App\Modules\Menu\Services\MenuImageService;
 use App\Modules\Menu\Services\MenuTranslationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class MenuContentController extends Controller
 {
     public function __construct(private MenuScopeAuthorization $scope) {}
+
+    public function preview(
+        Hotel $hotel,
+        Outlet $outlet,
+        Menu $menu,
+        MenuItem $item,
+        string $image
+    ) {
+        $this->scope->authorize(
+            'menus.items.view',
+            $hotel,
+            $outlet,
+            $menu,
+            $item
+        );
+
+        $query = $item->images();
+
+        if ($image === 'cover') {
+            $record = $query
+                ->orderByDesc('is_primary')
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->firstOrFail();
+        } else {
+            abort_unless(
+                preg_match('/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/i', $image),
+                404
+            );
+
+            $record = $query
+                ->where('public_id', $image)
+                ->firstOrFail();
+        }
+
+        $allowed = [
+            'image/jpeg',
+            'image/png',
+            'image/webp',
+        ];
+
+        abort_unless(
+            in_array($record->mime_type, $allowed, true),
+            404
+        );
+
+        $disk = Storage::disk(
+            config('menu_content.image_disk', 'local')
+        );
+
+        abort_unless(
+            $disk->exists($record->storage_path),
+            404
+        );
+
+        abort_if(
+            $disk->size($record->storage_path) > 5242880,
+            404
+        );
+
+        $bytes = $disk->get($record->storage_path);
+
+        abort_unless(is_string($bytes), 404);
+
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))
+            ->buffer($bytes);
+
+        abort_unless(
+            in_array($mime, $allowed, true)
+                && $mime === $record->mime_type,
+            404
+        );
+
+        return response($bytes, 200, [
+            'Content-Type' => $mime,
+            'Content-Length' => strlen($bytes),
+            'Content-Disposition' => 'inline',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+            'Referrer-Policy' => 'no-referrer',
+        ]);
+    }
 
     public function images(
         Hotel $hotel,

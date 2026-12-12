@@ -8,9 +8,9 @@ use App\Models\Hotel;
 use App\Models\Outlet;
 use App\Modules\CustomerSession\Services\SessionApprovalService;
 use App\Modules\CustomerSession\Services\SessionInvitationService;
+use App\Modules\Outlet\Services\OutletAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 class SessionParticipantController extends Controller
@@ -137,9 +137,10 @@ class SessionParticipantController extends Controller
             404
         );
 
-        Gate::authorize(
+        app(OutletAccess::class)->authorize(
             $permission,
-            [$hotel, $outlet]
+            $hotel,
+            $outlet
         );
     }
 }

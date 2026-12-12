@@ -6,41 +6,22 @@ use App\Http\Controllers\Controller;
 use App\Models\LoginActivity;
 use App\Models\User;
 use App\Modules\Authentication\Notifications\ResetPasswordNotification;
+use App\Modules\Authentication\Rules\AccountPassword;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 
 class PasswordController extends Controller
 {
-    private function passwordRules(): array
-    {
-        return [
-            'required',
-            'string',
-            'confirmed',
-            'max:64',
-            PasswordRule::min(12)
-                ->mixedCase()
-                ->numbers()
-                ->symbols(),
-            function ($attribute, $value, $fail) {
-                if (is_string($value) && strlen($value) > 72) {
-                    $fail('The password exceeds 72 bytes.');
-                }
-            },
-        ];
-    }
-
     public function change(Request $request): JsonResponse
     {
         $data = $request->validate([
             'current_password' => ['required', 'string', 'max:255'],
-            'password' => $this->passwordRules(),
+            'password' => [...AccountPassword::rules(), 'confirmed'],
         ]);
 
         DB::transaction(function () use ($request, $data) {
@@ -106,7 +87,7 @@ class PasswordController extends Controller
         $data = $request->validate([
             'email' => ['required', 'email', 'max:255'],
             'token' => ['required', 'string', 'max:255'],
-            'password' => $this->passwordRules(),
+            'password' => [...AccountPassword::rules(), 'confirmed'],
         ]);
 
         $data['email'] = strtolower(trim($data['email']));

@@ -33,9 +33,7 @@ use App\Modules\QrCode\Contracts\HotelQrAccessVerifier;
 use App\Modules\Settings\Contracts\HotelSettingsRepository;
 use App\Modules\WaiterAssignment\Contracts\WaiterEligibilityVerifier;
 use App\Modules\WaiterAssignment\Services\WaiterSessionHandoverService;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -81,16 +79,6 @@ class BarWorkflowTest extends TestCase
 
         DB::purge('sqlite');
         $this->travelTo(now()->startOfSecond());
-        if (! class_exists(Hotel::class)) {
-            class_alias(BarHotelFixture::class, Hotel::class);
-        }
-
-        Schema::create('hotels', function (Blueprint $table): void {
-            $table->id();
-            $table->ulid('public_id')->unique();
-            $table->string('status');
-        });
-
         $this->artisan('migrate', ['--no-interaction' => true])->assertSuccessful();
 
         $membership = $this->createMock(HotelMembershipVerifier::class);
@@ -485,9 +473,7 @@ class BarWorkflowTest extends TestCase
 
     private function createHotel(): Hotel
     {
-        $id = DB::table('hotels')->insertGetId(['public_id' => (string) Str::ulid(), 'status' => 'active']);
-
-        return Hotel::query()->findOrFail($id);
+        return Hotel::factory()->create(['status' => 'active']);
     }
 
     private function createOutlet(Hotel $hotel): Outlet
@@ -547,17 +533,5 @@ class BarWorkflowTest extends TestCase
         auth()->forgetGuards();
 
         return ['Authorization' => 'Bearer '.$actor->createToken('bar-test')->plainTextToken];
-    }
-}
-
-class BarHotelFixture extends Model
-{
-    protected $table = 'hotels';
-
-    public $timestamps = false;
-
-    public function getRouteKeyName(): string
-    {
-        return 'public_id';
     }
 }

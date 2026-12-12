@@ -35,6 +35,7 @@ class SettingsController extends Controller
         SettingsRegistry $registry,
         SettingsPermissionService $permissions
     ): JsonResponse {
+        Gate::authorize('manage', [$hotel, 'hotels.view']);
         $categories = [];
 
         foreach ($registry->categories() as $category) {
@@ -83,6 +84,7 @@ class SettingsController extends Controller
         SettingsPermissionService $permissions,
         HotelSettingsService $settings
     ): JsonResponse {
+        Gate::authorize('manage', [$hotel, 'hotels.view']);
         $allowed = [];
 
         foreach ($registry->categories() as $category) {

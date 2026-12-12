@@ -21,7 +21,6 @@ use App\Modules\Menu\Services\MenuOptionUpdateService;
 use App\Modules\Menu\Services\MenuPriceChangeService;
 use App\Modules\Menu\Services\MenuTranslationService;
 use App\Modules\Settings\Services\HotelSettingsService;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\Schema\Blueprint;
@@ -46,7 +45,8 @@ class MenuDatabaseTest extends TestCase
 
         if (
             config('database.default') !== 'sqlite' ||
-            config('database.connections.sqlite.database') !== ':memory:'
+            config('database.connections.sqlite.database') !== ':memory:' ||
+            config('database.connections.sqlite.url')
         ) {
             throw new \RuntimeException(
                 'Only isolated SQLite memory is permitted.'
@@ -61,9 +61,8 @@ class MenuDatabaseTest extends TestCase
             $table->id();
         });
 
-        Schema::create('hotels', function (Blueprint $table) {
-            $table->id();
-        });
+        $tenantMigration = require database_path('migrations/2026_12_10_160330_create_module_one_tenant_tables.php');
+        $tenantMigration->up();
 
         Schema::create('outlets', function (Blueprint $table) {
             $table->id();
@@ -171,7 +170,7 @@ class MenuDatabaseTest extends TestCase
 
     private function createFixtures(): void
     {
-        DB::table('hotels')->insert(['id' => 1]);
+        Hotel::factory()->create(['id' => 1]);
 
         DB::table('users')->insert(['id' => 1]);
 
@@ -818,25 +817,15 @@ class MenuDatabaseTest extends TestCase
 
     private function catalog(): array
     {
-        // The hotel module is absent in this checkout. This model serves only the isolated hotel fixture.
-        if (! class_exists(Hotel::class)) {
-            class_alias(MenuHotelFixture::class, Hotel::class);
-        }
-
         return [Hotel::findOrFail(1), Outlet::findOrFail(1), Menu::findOrFail(1), MenuItem::findOrFail(1)];
     }
 
     private function optionService(): MenuOptionUpdateService
     {
         $settings = $this->createMock(HotelSettingsService::class);
-        $settings->method('get')->with($this->isInstanceOf(Hotel::class), 'general.currency')->willReturn('RWF');
+        $settings->expects($this->any())->method('get')->with($this->isInstanceOf(Hotel::class), 'general.currency')->willReturn('RWF');
         $this->app->instance(HotelSettingsService::class, $settings);
 
         return app(MenuOptionUpdateService::class);
     }
-}
-
-class MenuHotelFixture extends Model
-{
-    protected $table = 'hotels';
 }

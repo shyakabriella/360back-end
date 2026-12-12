@@ -6,6 +6,7 @@ use App\Models\CustomerServiceRequest;
 use App\Models\Hotel;
 use App\Models\Outlet;
 use App\Models\User;
+use App\Modules\Outlet\Services\OutletAccess;
 use App\Modules\ServiceRequest\Contracts\ServiceRequestAssignmentVerifier;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Gate;
@@ -39,6 +40,14 @@ class ServiceRequestAuthorization
 
         abort_unless($user->isActive(), 403);
         Gate::forUser($user)->authorize($permission, [$hotel, $outlet]);
+
+        abort_unless(
+            app(OutletAccess::class)
+                ->visible(Outlet::query(), $user, $hotel)
+                ->whereKey($outlet->getKey())
+                ->exists(),
+            404
+        );
 
         if (! $request) {
             return;

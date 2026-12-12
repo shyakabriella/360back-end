@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Hotel;
 use App\Models\Outlet;
 use App\Models\OutletTable;
+use App\Modules\Outlet\Services\OutletAccess;
 use App\Modules\Table\Resources\TableResource;
 use App\Modules\Table\Services\BulkTableService;
 use App\Modules\Table\Services\TableLayoutService;
@@ -13,7 +14,6 @@ use App\Modules\Table\Services\TableLifecycleService;
 use App\Modules\Table\Services\TableService;
 use App\Modules\Table\Services\TableStatusService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 
 class TableController extends Controller
@@ -232,12 +232,7 @@ class TableController extends Controller
         Outlet $outlet,
         ?OutletTable $table = null
     ): void {
-        Gate::authorize($permission, $hotel);
-
-        abort_unless(
-            (int) $outlet->hotel_id === (int) $hotel->id,
-            404
-        );
+        app(OutletAccess::class)->authorize($permission, $hotel, $outlet);
 
         if ($table) {
             abort_unless(

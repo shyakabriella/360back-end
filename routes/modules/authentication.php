@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Middleware\LockHotelForMutation;
 use App\Modules\Authentication\Controllers\AuthController;
+use App\Modules\Authentication\Controllers\HotelContextController;
 use App\Modules\Authentication\Controllers\PasswordController;
 use App\Modules\Authentication\Controllers\SessionController;
 use App\Modules\Authentication\Middleware\EnsureAccountIsActive;
@@ -23,6 +25,10 @@ Route::prefix('v1/auth')->group(function () {
         EnsureBearerToken::class,
         EnsureAccountIsActive::class,
     ])->group(function () {
+        Route::get('/hotels', [HotelContextController::class, 'index'])->name('auth.hotels.index');
+        Route::post('/hotels/{hotel}/select', [HotelContextController::class, 'select'])
+            ->whereUlid('hotel')->middleware(LockHotelForMutation::class)->name('auth.hotels.select');
+
         Route::get('/me', [AuthController::class, 'me']);
 
         Route::post('/logout', [AuthController::class, 'logout']);

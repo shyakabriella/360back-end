@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\LockHotelForMutation;
 use App\Modules\Authentication\Middleware\EnsureAccountIsActive;
 use App\Modules\Authentication\Middleware\EnsureBearerToken;
 use App\Modules\Authentication\Middleware\EnsurePasswordChanged;
@@ -13,6 +14,7 @@ Route::prefix('v1')
         EnsureBearerToken::class,
         EnsureAccountIsActive::class,
         EnsurePasswordChanged::class,
+        LockHotelForMutation::class,
     ])
     ->group(function () {
         Route::get(

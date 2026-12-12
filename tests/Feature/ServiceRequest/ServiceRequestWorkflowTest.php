@@ -22,9 +22,7 @@ use App\Modules\ServiceRequest\Services\ServiceRequestLifecycleService;
 use App\Modules\ServiceRequest\Services\ServiceRequestPriorityService;
 use App\Modules\ServiceRequest\Services\ServiceRequestSessionSynchronizationService;
 use App\Modules\Settings\Contracts\HotelSettingsRepository;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\QueryException;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -52,19 +50,11 @@ class ServiceRequestWorkflowTest extends TestCase
         DB::purge('sqlite');
         $this->travelTo(now()->setDate(2026, 12, 10)->setTime(12, 0));
 
-        Schema::create('hotels', function (Blueprint $table): void {
-            $table->id();
-            $table->ulid('public_id')->unique();
-            $table->string('status');
-        });
-
-        if (! class_exists(Hotel::class)) {
-            class_alias(ServiceRequestHotelFixture::class, Hotel::class);
-        }
-
         foreach ([
             'create_users_table', 'create_personal_access_tokens_table', 'add_authentication_fields_to_users_table',
+            'create_module_one_tenant_tables',
             'create_department_templates_table', 'create_departments_table', 'create_outlets_table',
+            'create_outlet_memberships_table',
             'create_outlet_service_areas_table', 'create_outlet_operating_hours_table', 'create_outlet_tables_table',
             'create_table_qr_codes_table', 'create_customer_sessions_table', 'create_customer_session_participants_table',
             'create_customer_session_histories_table', 'create_customer_service_requests_table', 'create_customer_service_request_histories_table',
@@ -83,7 +73,11 @@ class ServiceRequestWorkflowTest extends TestCase
         $hotelAccess->method('allowsQrAccess')->willReturnCallback(fn (Hotel $hotel): bool => $hotel->status === 'active');
         $this->app->instance(HotelQrAccessVerifier::class, $hotelAccess);
 
-        Route::prefix('api')->middleware('api')->group(base_path('routes/modules/service-requests.php'));
+        Gate::define(
+            'outlets.create',
+            fn (User $user, Hotel $hotel): bool => false
+        );
+
     }
 
     protected function tearDown(): void
@@ -273,6 +267,13 @@ class ServiceRequestWorkflowTest extends TestCase
         $hotel = $session->hotel;
         $outlet = $session->outlet;
         $service = app(ServiceRequestEscalationService::class);
+        $this->assignServiceOutlet($session, $actor);
+
+        // Initially the employee has no supervisor access.
+        Gate::define(
+            'service-requests.view-all',
+            fn (User $user, Hotel $hotel, $outlet): bool => false
+        );
 
         Gate::define('service-requests.escalate', fn (User $user, Hotel $scopeHotel, $scopeOutlet): bool => $user->id === $actor->id
             && $scopeHotel->id === $hotel->id && $scopeOutlet->id === $outlet->id);
@@ -299,6 +300,7 @@ class ServiceRequestWorkflowTest extends TestCase
     public function test_staff_http_binding_filters_and_tenant_isolation_with_scoped_grants(): void
     {
         [$session, $participant, $token, $actor] = $this->visit();
+        $this->assignServiceOutlet($session, $actor);
         [$sameHotel] = $this->visit(hotelId: $session->hotel_id);
         [$differentHotel] = $this->visit();
         $record = $this->createRequest($session, $participant, $token);
@@ -313,7 +315,7 @@ class ServiceRequestWorkflowTest extends TestCase
         $routes = collect(Route::getRoutes()->getRoutes())->filter(
             fn ($route): bool => str_starts_with($route->getActionName(), 'App\\Modules\\ServiceRequest\\Controllers\\')
         );
-        $this->assertCount(10, $routes);
+        $this->assertCount(13, $routes);
         $this->getJson($url($session))->assertUnauthorized();
         $headers = $this->bearer($actor->createToken('staff test')->plainTextToken);
         $this->getJson($url($session).'?table='.$session->outletTable->public_id.'&status=pending', $headers)
@@ -326,6 +328,70 @@ class ServiceRequestWorkflowTest extends TestCase
         }
         $this->postJson($url($session).'/'.$record->public_id.'/escalate', ['reason' => 'Supervisor follow-up'], $headers)
             ->assertOk()->assertJsonPath('data.priority', 'high');
+    }
+
+    public function test_outlet_membership_restricts_service_request_supervisors(): void
+    {
+        [$session, $participant, $token, $actor] = $this->visit();
+
+        [$other, $otherParticipant, $otherToken] = $this->visit(
+            hotelId: $session->hotel_id
+        );
+
+        $this->assertNotSame(
+            $session->outlet_id,
+            $other->outlet_id
+        );
+
+        $this->assignServiceOutlet($session, $actor);
+
+        $record = $this->createRequest(
+            $session,
+            $participant,
+            $token
+        );
+
+        $otherRecord = $this->createRequest(
+            $other,
+            $otherParticipant,
+            $otherToken
+        );
+
+        foreach (['view', 'view-all'] as $ability) {
+            Gate::define(
+                'service-requests.'.$ability,
+                fn (User $user, Hotel $hotel, $outlet): bool => $user->id === $actor->id &&
+                    $hotel->id === $session->hotel_id
+            );
+        }
+
+        $url = fn (CustomerSession $scope): string => '/api/v1/hotels/'.$scope->hotel->public_id
+            .'/outlets/'.$scope->outlet->public_id
+            .'/service-requests';
+
+        $headers = $this->bearer(
+            $actor->createToken('outlet isolation test')->plainTextToken
+        );
+
+        $this->getJson($url($session), $headers)
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.public_id', $record->public_id);
+
+        $this->getJson($url($other), $headers)
+            ->assertNotFound();
+
+        $this->getJson(
+            $url($other).'/'.$otherRecord->public_id,
+            $headers
+        )->assertNotFound();
+
+        $session->outlet->memberships()
+            ->where('user_id', $actor->id)
+            ->update(['status' => 'inactive']);
+
+        $this->getJson($url($session), $headers)
+            ->assertNotFound();
     }
 
     public function test_batch_isolates_invalid_configuration_to_the_affected_request(): void
@@ -417,10 +483,23 @@ class ServiceRequestWorkflowTest extends TestCase
         $this->assertTrue(Schema::hasTable('customer_service_request_histories'));
     }
 
+    private function assignServiceOutlet(
+        CustomerSession $session,
+        User $actor
+    ): void {
+        $session->outlet->memberships()->create([
+            'user_id' => $actor->id,
+            'assignment_type' => 'manager',
+            'status' => 'active',
+            'assigned_by' => $actor->id,
+            'assigned_at' => now(),
+        ]);
+    }
+
     private function visit(string $status = 'active', ?int $hotelId = null): array
     {
         $actor = User::factory()->create()->refresh();
-        $hotelId ??= DB::table('hotels')->insertGetId(['public_id' => (string) Str::ulid(), 'status' => 'active']);
+        $hotelId ??= Hotel::factory()->create(['status' => 'active'])->id;
         $outletId = DB::table('outlets')->insertGetId([
             'public_id' => (string) Str::ulid(), 'hotel_id' => $hotelId, 'name' => 'Restaurant',
             'code' => Str::random(8), 'slug' => 'restaurant-'.Str::random(8), 'type' => 'restaurant', 'status' => 'active', 'operational_status' => 'open',
@@ -470,15 +549,5 @@ class ServiceRequestWorkflowTest extends TestCase
     private function createRequest(CustomerSession $session, CustomerSessionParticipant $participant, string $token, string $type = 'call_waiter'): CustomerServiceRequest
     {
         return app(CustomerServiceRequestService::class)->create($session, $participant, $token, $this->payload($type))['request'];
-    }
-}
-
-class ServiceRequestHotelFixture extends Model
-{
-    protected $table = 'hotels';
-
-    public function getRouteKeyName(): string
-    {
-        return 'public_id';
     }
 }

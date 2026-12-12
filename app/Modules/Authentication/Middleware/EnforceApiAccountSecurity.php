@@ -25,8 +25,11 @@ class EnforceApiAccountSecurity
             ], 403);
         }
 
+        $hasAccess = $user->tokenCan('*')
+            || ($user->tokenCan('module01') && $request->routeIs('module01.*', 'auth.hotels.*'));
+
         if (
-            ($user->must_change_password || ! $user->tokenCan('*'))
+            ($user->must_change_password || ! $hasAccess)
             && ! $request->is(
                 'api/v1/auth/me',
                 'api/v1/auth/change-password',

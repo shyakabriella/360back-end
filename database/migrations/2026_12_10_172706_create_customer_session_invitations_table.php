@@ -35,7 +35,7 @@ return new class extends Migration
             $table->index([
                 'customer_session_id',
                 'expires_at',
-            ]);
+            ], 'customer_session_invites_session_expiry_idx');
         });
     }
 
