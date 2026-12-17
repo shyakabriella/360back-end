@@ -39,6 +39,11 @@ class User extends Authenticatable
         return $this->status === 'active';
     }
 
+    public function profilePhotoPath(): string
+    {
+        return 'account-photos/'.$this->getKey().'.jpg';
+    }
+
     public function loginActivities()
     {
         return $this->hasMany(LoginActivity::class);

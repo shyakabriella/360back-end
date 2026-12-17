@@ -19,14 +19,14 @@ class ResetPasswordNotification extends Notification
     public function toMail(object $notifiable): MailMessage
     {
         $url = rtrim(config('irp_auth.frontend_url'), '/')
-            .'/reset-password?'
+            .'/reset-password/#'
             .http_build_query([
                 'email' => $notifiable->email,
                 'token' => $this->token,
             ]);
 
         return (new MailMessage)
-            ->subject('AshbhubIRP Password Reset')
+            ->subject('360 View Apartment Password Reset')
             ->greeting('Hello '.$notifiable->name)
             ->line('You requested a password reset.')
             ->action('Reset Password', $url)

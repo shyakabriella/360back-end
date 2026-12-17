@@ -4,6 +4,7 @@ use App\Http\Middleware\LockHotelForMutation;
 use App\Modules\Authentication\Controllers\AuthController;
 use App\Modules\Authentication\Controllers\HotelContextController;
 use App\Modules\Authentication\Controllers\PasswordController;
+use App\Modules\Authentication\Controllers\ProfileController;
 use App\Modules\Authentication\Controllers\SessionController;
 use App\Modules\Authentication\Middleware\EnsureAccountIsActive;
 use App\Modules\Authentication\Middleware\EnsureBearerToken;
@@ -40,6 +41,9 @@ Route::prefix('v1/auth')->group(function () {
 
         Route::middleware(EnsurePasswordChanged::class)
             ->group(function () {
+                Route::patch('/me', [ProfileController::class, 'update'])->middleware('throttle:10,1');
+                Route::match(['post', 'delete'], '/me/photo', [ProfileController::class, 'photo'])->middleware('throttle:10,1');
+                Route::delete('/sessions/others', [SessionController::class, 'others']);
                 Route::get('/sessions', [SessionController::class, 'index']);
 
                 Route::delete('/sessions/{id}', [SessionController::class, 'destroy'])

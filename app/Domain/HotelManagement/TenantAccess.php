@@ -44,6 +44,11 @@ class TenantAccess
             });
     }
 
+    public function accountRoles(User $user): string
+    {
+        return $this->grants($user)->distinct()->orderBy('roles.name')->pluck('roles.name')->implode(', ');
+    }
+
     private function platformGrant(Query $query): void
     {
         $query->where('roles.scope', 'platform')->whereNull('grants.organization_id')->whereNull('grants.hotel_id');

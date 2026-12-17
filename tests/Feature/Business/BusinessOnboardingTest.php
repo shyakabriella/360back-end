@@ -498,3 +498,21 @@ it('prevents business owners from changing platform module configuration', funct
         ['enabled_modules' => ['outlets']]
     )->assertForbidden();
 });
+
+it('lets the seeded administrator sign in, view statistics and revoke the session', function (): void {
+    $login = $this->postJson('/api/v1/auth/login', [
+        'email' => 'admin@ashbhub.com',
+        'password' => config('irp_admin.password'),
+    ])->assertOk();
+
+    $this->withToken($login->json('data.access_token'));
+    app('auth')->forgetGuards();
+    $this->getJson('/api/v1/platform/dashboard')
+        ->assertOk()
+        ->assertJsonStructure(['data' => ['total_businesses', 'total_locations', 'total_users']]);
+
+    app('auth')->forgetGuards();
+    $this->postJson('/api/v1/auth/logout')->assertOk();
+    app('auth')->forgetGuards();
+    $this->getJson('/api/v1/platform/dashboard')->assertUnauthorized();
+});

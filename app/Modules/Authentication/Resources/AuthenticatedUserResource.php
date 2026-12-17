@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Modules\Business\Services\BusinessWorkspaceService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Storage;
 
 /** @mixin User */
 class AuthenticatedUserResource extends JsonResource
@@ -20,6 +21,12 @@ class AuthenticatedUserResource extends JsonResource
 
             'email' => $this->email,
 
+            'role' => $this->when(! $this->must_change_password && $this->resource->tokenCan('*'), fn () => app(TenantAccess::class)->accountRoles($this->resource)),
+            'photo' => $this->when($request->isMethod('get') && $request->is('api/v1/auth/me') && ! $this->must_change_password && $this->resource->tokenCan('*'), function (): ?string {
+                $bytes = Storage::disk('local')->get($this->resource->profilePhotoPath());
+
+                return $bytes ? 'data:image/jpeg;base64,'.base64_encode($bytes) : null;
+            }),
             'status' => $this->status,
 
             'email_verified_at' => $this->email_verified_at,

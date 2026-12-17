@@ -43,7 +43,7 @@ class AuthController extends Controller
             'data' => new AuthenticatedUserResource(
                 $request->user()
             ),
-        ]);
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function logout(Request $request): JsonResponse
