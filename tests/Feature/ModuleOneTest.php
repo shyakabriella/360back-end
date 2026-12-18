@@ -222,6 +222,23 @@ it('seeds the platform idempotently, preserves passwords and refuses existing ac
     expect(Role::query()->pluck('slug')->all())->toEqualCanonicalizing($expected);
     $expectedPermissions = PermissionSeeder::definitions()
         + config('notification_permissions') + config('service_time.permissions') + config('cashier.permissions');
+    $apartmentActions = [
+        'categories' => ['view', 'create', 'update', 'delete', 'restore', 'publish', 'images', 'reorder'],
+        'units' => ['view', 'create', 'update', 'delete', 'restore', 'activate', 'deactivate', 'maintenance', 'history', 'reorder'],
+        'availability' => ['view', 'create', 'update', 'cancel', 'history'],
+        'reservations' => ['view', 'create', 'update', 'confirm', 'cancel', 'no_show', 'override', 'history'],
+        'maintenance' => ['view', 'create', 'update', 'status', 'history', 'attach'],
+        'amenities' => ['view', 'create', 'update', 'activate', 'deactivate', 'assign', 'categories', 'history'],
+        'pricing' => ['view', 'create', 'update', 'activate', 'deactivate', 'calculate', 'history'],
+    ];
+    foreach (['view', 'check_in', 'check_out', 'identity', 'early', 'late', 'transfer', 'extend', 'guests', 'charge', 'clean', 'history', 'exception'] as $action) {
+        $expectedPermissions["front-desk.{$action}"] = true;
+    }
+    foreach ($apartmentActions as $module => $actions) {
+        foreach ($actions as $action) {
+            $expectedPermissions["apartment-{$module}.{$action}"] = true;
+        }
+    }
     expect(Permission::query()->pluck('slug')->all())->toEqualCanonicalizing(array_keys($expectedPermissions));
     expect(moduleOneRole('platform_support')->permissions()->pluck('slug')->all())
         ->toEqualCanonicalizing(['organizations.view', 'hotels.view']);

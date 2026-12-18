@@ -25,3 +25,22 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# 360 View Apartment local backups
+/backups/
+/backup/
+*.bak
+*.backup
+*.sql
+*.sql.gz
+
+# Environment and private files
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Local temporary files
+*.tmp
+*.swp

@@ -31,6 +31,11 @@ class Hotel extends Model
         return $this->belongsTo(Organization::class);
     }
 
+    public function categories(): HasMany
+    {
+        return $this->hasMany(ApartmentCategory::class);
+    }
+
     public function settings(): HasOne
     {
         return $this->hasOne(HotelSetting::class);

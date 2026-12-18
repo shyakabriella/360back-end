@@ -30,3 +30,13 @@ require __DIR__.'/modules/service-request-workspace.php';
 require __DIR__.'/modules/business.php';
 
 require __DIR__.'/modules/dashboard.php';
+require __DIR__.'/modules/apartment-categories.php';
+
+require __DIR__.'/modules/apartment-units.php';
+
+require __DIR__.'/modules/apartment-availability.php';
+require __DIR__.'/modules/apartment-pricing.php';
+require __DIR__.'/modules/apartment-amenities.php';
+require __DIR__.'/modules/apartment-maintenance.php';
+require __DIR__.'/modules/apartment-reservations.php';
+require __DIR__.'/modules/apartment-front-desk.php';

@@ -33,6 +33,7 @@ return [
     ],
 
     'modules' => [
+        'apartment_categories' => ['name' => 'Apartment Categories', 'prefixes' => ['apartment-categories.']],
         'departments' => [
             'name' => 'Departments',
             'prefixes' => ['departments.'],
